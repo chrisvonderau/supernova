@@ -8,7 +8,7 @@
 <title>Supernova</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23070814' width='32' height='32'/%3E%3Cpath d='M16 2 L18 14 L30 16 L18 18 L16 30 L14 18 L2 16 L14 14 Z' fill='%235ef2ff'/%3E%3C/svg%3E">
 <style>
-  html, body { margin: 0; height: 100%; background: #070814; overflow: hidden; touch-action: none; }
+  html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; background: #070814; overflow: hidden; touch-action: none; }
   body { position: fixed; inset: 0; color: #e7fbff; font-family: ui-sans-serif, system-ui, sans-serif; }
   canvas { display: block; width: 100%; height: 100%; touch-action: none; }
   #controller-status {
@@ -362,9 +362,16 @@
     saveStats();
   }
 
+  function viewportBox() {
+    var vv = window.visualViewport;
+    var w = (vv && vv.width) ? vv.width : (window.innerWidth || 800);
+    var h = (vv && vv.height) ? vv.height : (window.innerHeight || 600);
+    return { w: w, h: h };
+  }
   function resize() {
-    view.cssW = window.innerWidth || 800;
-    view.cssH = window.innerHeight || 600;
+    var box = viewportBox();
+    view.cssW = box.w;
+    view.cssH = box.h;
     var dpr = Math.min(window.devicePixelRatio || 1, 1.75);
     if (view.cssW * dpr > 1920) dpr = 1920 / view.cssW;
     if (view.cssH * dpr > 1920) dpr = Math.min(dpr, 1920 / view.cssH);
@@ -377,8 +384,7 @@
     view.portrait = h >= w;
     view.phone = Math.min(w, h) < 720;
     try { view.coarse = !!(window.matchMedia && window.matchMedia("(pointer: coarse)").matches); } catch (e) { view.coarse = false; }
-    var margin = view.phone ? 6 : 16;
-    var scale = Math.min((w - margin * 2) / FW, (h - margin * 2) / FH);
+    var scale = Math.min(w / FW, h / FH);
     view.scale = scale;
     view.ox = (w - FW * scale) / 2;
     view.oy = (h - FH * scale) / 2;
@@ -390,6 +396,9 @@
     }
   }
   function clientToField(cx, cy) {
+    var rect = canvas.getBoundingClientRect();
+    cx -= rect.left;
+    cy -= rect.top;
     var x = (cx - view.ox) / view.scale;
     var y = (cy - view.oy) / view.scale;
     var top = view.oy - 24;
@@ -2627,6 +2636,9 @@
   }
   function addHit(id, x, y, w, h) { hitRects.push({ id: id, x: x, y: y, w: w, h: h }); }
   function hitAt(x, y) {
+    var rect = canvas.getBoundingClientRect();
+    x -= rect.left;
+    y -= rect.top;
     for (var i = hitRects.length - 1; i >= 0; i--) {
       var r = hitRects[i];
       if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return r.id;
@@ -3527,7 +3539,8 @@
     }
   }
   function draw() {
-    if (window.innerWidth !== view.cssW || window.innerHeight !== view.cssH) resize();
+    var box = viewportBox();
+    if (box.w !== view.cssW || box.h !== view.cssH) resize();
     ctx.setTransform(view.dpr, 0, 0, view.dpr, 0, 0);
     ctx.clearRect(0, 0, view.cssW, view.cssH);
     hitRects = [];

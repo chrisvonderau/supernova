@@ -8,7 +8,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#070814">
 <meta name="color-scheme" content="dark">
-<title>Supernova 2.0</title>
+<title>Supernova 3.0</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23070814' width='32' height='32'/%3E%3Cpath d='M16 2 L18 14 L30 16 L18 18 L16 30 L14 18 L2 16 L14 14 Z' fill='%235ef2ff'/%3E%3C/svg%3E">
 <style>
   html, body { margin: 0; width: 100%; height: 100%; height: 100dvh; background: #070814; overflow: hidden; touch-action: none; }
@@ -154,16 +154,7 @@
   function speakV(text) {
     if (!text || settings.voice <= 0) return;
     try { if (window.__spoken && window.__spoken.push) window.__spoken.push(String(text)); } catch (e0) {}
-    try {
-      var synth = window.speechSynthesis;
-      if (!synth || typeof synth.speak !== "function") return;
-      if (typeof synth.cancel === "function") synth.cancel();
-      var u = new SpeechSynthesisUtterance(String(text));
-      u.rate = 0.98;
-      u.pitch = 0.84;
-      u.volume = clamp(+settings.voice || 0, 0, 1);
-      synth.speak(u);
-    } catch (e) {}
+    /* Supernova 3.0: text-to-speech removed — captions only. */
   }
   function storyCue() {
     if (isEndless()) return;
@@ -196,7 +187,7 @@
   var enemies = [];
   var pickups = [];
   var popups = [];
-  var settings = { music: 0.7, sfx: 0.85, shake: 1, rumble: true, assist: true, autofire: "touch", voice: 0.9, skin: "ion", diff: 2 };
+  var settings = { music: 0.7, sfx: 0.85, shake: 1, rumble: true, assist: true, autofire: "touch", voice: 0, skin: "ion", diff: 2 };
   var SKINS = [
     { id: "ion", label: "ION", hull: "#e7fbff", accent: "#5ef2ff", flame: "rgba(94,242,255,0.85)" },
     { id: "comet", label: "COMET", hull: "#ffe0f2", accent: "#ff4d9a", flame: "rgba(255,120,180,0.9)" },
@@ -354,6 +345,11 @@
       var b = localStorage.getItem("supernova_best");
       if (b) best = JSON.parse(b) || {};
     } catch (e2) { best = {}; }
+    try {
+      var rawS = localStorage.getItem("supernova_settings");
+      var oS = rawS ? JSON.parse(rawS) : null;
+      if (!oS || !oS.v3off) { settings.voice = 0; settings.v3off = 1; saveSettings(); }
+    } catch (e3) {}
   }
   function saveSettings() {
     try { localStorage.setItem("supernova_settings", JSON.stringify(settings)); } catch (e) {}
@@ -2669,31 +2665,10 @@
     g.addColorStop(1, "#05060f");
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, h);
-    if (quality !== "low") {
-      ctx.globalCompositeOperation = "lighter";
-      var nx = w * (0.25 + Math.sin(G.t * 0.05) * 0.04);
-      var ny = h * 0.2;
-      var rg = ctx.createRadialGradient(nx, ny, 0, nx, ny, Math.max(w, h) * 0.45);
-      rg.addColorStop(0, "rgba(70, 80, 180, 0.28)");
-      rg.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = rg;
-      ctx.fillRect(0, 0, w, h);
-      var mx = w * 0.8, my = h * 0.72;
-      var rg2 = ctx.createRadialGradient(mx, my, 0, mx, my, w * 0.4);
-      rg2.addColorStop(0, "rgba(180, 40, 110, 0.16)");
-      rg2.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = rg2;
-      ctx.fillRect(0, 0, w, h);
-      var drift = ((G.screen === "play" || G.screen === "pause") ? (P.x - 240) / FW : 0);
-      var qx = w * (0.55 + drift * 0.18);
-      var qy = h * (0.48 + Math.sin(G.t * 0.08) * 0.04);
-      var rg3 = ctx.createRadialGradient(qx, qy, 0, qx, qy, w * 0.28);
-      rg3.addColorStop(0, "rgba(40, 120, 180, 0.12)");
-      rg3.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = rg3;
-      ctx.fillRect(0, 0, w, h);
-      ctx.globalCompositeOperation = "source-over";
-    }
+    /* 3.0 senior-fix (finding 5): the three full-screen nebula glow gradients
+       that used to run here were retired — the baked nebula tile in the 3.0
+       backdrop covers that job now, so the fill-rate cost is paid once. The
+       tile's cloud density/alpha were raised to compensate (see sn3MakeNebula). */
     var parallax = (G.screen === "play" || G.screen === "pause") ? (P.x - 240) / FW : Math.sin(G.t * 0.15) * 0.02;
     for (var L = 0; L < stars.length; L++) {
       var arr = stars[L];
@@ -4194,6 +4169,21 @@
     for (var e = 0; e < enemies.length; e++) drawEnemy(enemies[e]);
     drawBoss();
     var hasLaser = ready("laser_p");
+    /* 3.0 senior-fix (finding 1): dark rims under every bullet core, drawn in
+       source-over before the additive pass, so player and enemy fire stay
+       readable over the star's bright opaque surface at every quality level.
+       (A dark rim cannot be drawn in "lighter" mode — additive black is
+       invisible — so the rims go down first, underneath the cores.) */
+    ctx.globalCompositeOperation = "source-over";
+    ctx.fillStyle = "rgba(8,8,24,0.9)";
+    for (var bk = 0; bk < pbullets.length; bk++) {
+      var bp = pbullets[bk];
+      if (hasLaser) {
+        ctx.save(); ctx.translate(bp.x, bp.y); ctx.rotate(Math.atan2(bp.vy, bp.vx) + Math.PI / 2); ctx.scale(1, 2.7);
+        ctx.beginPath(); ctx.arc(0, 0, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      } else { ctx.beginPath(); ctx.arc(bp.x, bp.y, 3.9, 0, Math.PI * 2); ctx.fill(); }
+    }
+    for (var bj = 0; bj < ebullets.length; bj++) { ctx.beginPath(); ctx.arc(ebullets[bj].x, ebullets[bj].y, 4.0, 0, Math.PI * 2); ctx.fill(); }
     ctx.globalCompositeOperation = "lighter";
     for (var b = 0; b < pbullets.length; b++) {
       var pb = pbullets[b];
@@ -4207,7 +4197,10 @@
     }
     for (var eb = 0; eb < ebullets.length; eb++) {
       var sb = ebullets[eb];
-      if (quality !== "low" && !sprT("p_circle_05", "#ff5a8c", sb.x, sb.y, 20, 20, 0, 0.75)) { ctx.fillStyle = "rgba(255, 90, 140, 0.4)"; ctx.beginPath(); ctx.arc(sb.x, sb.y, 6, 0, Math.PI * 2); ctx.fill(); }
+      /* 3.0 senior-fix (finding 1): the enemy-bullet halo is no longer
+         quality-gated — readability of enemy fire must not depend on the
+         performance governor. */
+      if (!sprT("p_circle_05", "#ff5a8c", sb.x, sb.y, 20, 20, 0, 0.75)) { ctx.fillStyle = "rgba(255, 90, 140, 0.4)"; ctx.beginPath(); ctx.arc(sb.x, sb.y, 6, 0, Math.PI * 2); ctx.fill(); }
       ctx.fillStyle = "#ffe0ea"; ctx.beginPath(); ctx.arc(sb.x, sb.y, 2.4, 0, Math.PI * 2); ctx.fill();
     }
     ctx.globalCompositeOperation = "source-over";
@@ -4220,6 +4213,7 @@
         ctx.fillStyle = an === "ship_rival" ? "#ff5d6e" : "#ffd27a"; ctx.beginPath(); ctx.moveTo(A2.x, A2.y - 14); ctx.lineTo(A2.x + 9, A2.y + 8); ctx.lineTo(A2.x - 9, A2.y + 8); ctx.closePath(); ctx.fill();
       }
       ctx.restore();
+      sn3AllyTrail();
       font(9, 700); ctx.textAlign = "center"; ctx.fillStyle = an === "ship_rival" ? "#ff8aa0" : "#ffd27a";
       ctx.fillText(Input.p2on ? "P2" : (an === "ship_rival" ? "RIVAL" : "WING"), A2.x, A2.y + 28);
     }
@@ -4305,7 +4299,7 @@
     panel(lx, top, pw, ph); panel(rx, top, pw, ph);
     var x = lx + 18, y = top + 32;
     ctx.textAlign = "left";
-    font(15, 800); ctx.fillStyle = "#9af6ff"; ctx.fillText("SUPERNOVA 2.0", x, y);
+    font(15, 800); ctx.fillStyle = "#9af6ff"; ctx.fillText("SUPERNOVA 3.0", x, y);
     y += 28; font(11, 700); ctx.fillStyle = "rgba(200,220,255,0.7)";
     var modeName = G.mode === "beyond" ? "ENDLESS" : G.mode === "score" ? "SCORE ATTACK" : G.mode === "daily" ? "DAILY" : G.mode === "coop" ? "CO-OP" : G.mode === "versus" ? "VERSUS" : "CAMPAIGN";
     ctx.fillText(modeName + "  -  " + diff().name, x, y);
@@ -4384,6 +4378,381 @@
     s.allyX = A2 ? A2.x : -1;
     s.wave = G.wave;
     s.gutter = view.gutter;
+  }
+
+
+  /* ===== Supernova 3.0 additions =====
+     Presentation rebuild: a real dying star (pre-rendered plasma surface,
+     twin corona layers, prominences, ember shedding), richer explosions
+     (debris, smoke, shockwaves), engine trails, deeper explosion audio.
+     Gameplay, saves, controls and modes are untouched. Voice ships OFF:
+     the speechSynthesis path was removed in this build (captions only);
+     recorded VO stays behind the voice setting, default 0. */
+  var sn3Surf = null, sn3CorA = null, sn3CorB = null, sn3Neb = null;
+  var sn3Prom = [null, null, null];
+  var sn3LastT = 0, sn3Dt = 0, sn3EmberAcc = 0;
+  var sn3Embers = [], sn3Smoke = [], sn3Trail = [];
+  var sn3FlareSlots = [];
+  (function sn3InitPools() {
+    var i;
+    for (i = 0; i < 90; i++) sn3Embers.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, r: 1, c: "#ffd27a" });
+    for (i = 0; i < 42; i++) sn3Smoke.push({ on: false, x: 0, y: 0, vx: 0, vy: 0, life: 0, max: 1, r: 6 });
+    for (i = 0; i < 130; i++) sn3Trail.push({ on: false, x: 0, y: 0, life: 0, max: 1, r: 3, c: "#5ef2ff" });
+    for (i = 0; i < 6; i++) sn3FlareSlots.push({ ang: i * 1.07 + 0.4, off: i * 2.37, seed: (i * 37 % 10) / 10, seed2: (i * 53 % 10) / 10 });
+  })();
+  function sn3Canvas(w, h) { var c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+  function sn3MakeSurface() {
+    var S = 512, c = sn3Canvas(S, S), x = c.getContext("2d"), cx = S / 2, cy = S / 2;
+    var g = x.createRadialGradient(cx, cy, 0, cx, cy, S / 2);
+    g.addColorStop(0, "#fff7dd"); g.addColorStop(0.35, "#ffd98a"); g.addColorStop(0.62, "#ff9a3d");
+    g.addColorStop(0.85, "#e64e1f"); g.addColorStop(1, "#9c1e06");
+    x.fillStyle = g; x.beginPath(); x.arc(cx, cy, S / 2, 0, 6.2832); x.fill();
+    var hot = ["#fff3c4", "#ffd27a", "#ffb347", "#ff8a3d", "#ffe9a8"];
+    var i, px, py, r, a;
+    x.globalCompositeOperation = "lighter";
+    for (i = 0; i < 1150; i++) {
+      a = Math.random() * 6.2832; r = Math.sqrt(Math.random()) * S * 0.485;
+      px = cx + Math.cos(a) * r; py = cy + Math.sin(a) * r;
+      var gr = 2 + Math.random() * 13;
+      var gg = x.createRadialGradient(px, py, 0, px, py, gr);
+      var col = hot[(Math.random() * hot.length) | 0];
+      gg.addColorStop(0, col); gg.addColorStop(1, "rgba(0,0,0,0)");
+      x.globalAlpha = 0.05 + Math.random() * 0.13; x.fillStyle = gg;
+      x.beginPath(); x.arc(px, py, gr, 0, 6.2832); x.fill();
+    }
+    x.globalCompositeOperation = "source-over";
+    for (i = 0; i < 260; i++) {
+      a = Math.random() * 6.2832; r = Math.sqrt(Math.random()) * S * 0.485;
+      px = cx + Math.cos(a) * r; py = cy + Math.sin(a) * r;
+      x.globalAlpha = 0.05 + Math.random() * 0.1; x.fillStyle = "#7a1400";
+      x.beginPath(); x.arc(px, py, 2 + Math.random() * 9, 0, 6.2832); x.fill();
+    }
+    for (i = 0; i < 7; i++) {
+      a = Math.random() * 6.2832; r = Math.sqrt(Math.random()) * S * 0.36;
+      px = cx + Math.cos(a) * r; py = cy + Math.sin(a) * r;
+      x.globalAlpha = 0.32; x.fillStyle = "#5e0d00";
+      x.beginPath(); x.ellipse(px, py, 12 + Math.random() * 22, 8 + Math.random() * 14, Math.random() * 3, 0, 6.2832); x.fill();
+      x.globalAlpha = 0.18; x.fillStyle = "#ffb347";
+      x.beginPath(); x.ellipse(px, py, 18 + Math.random() * 26, 12 + Math.random() * 18, Math.random() * 3, 0, 6.2832); x.stroke();
+    }
+    x.globalAlpha = 1;
+    var limb = x.createRadialGradient(cx, cy, S * 0.32, cx, cy, S / 2);
+    limb.addColorStop(0, "rgba(0,0,0,0)"); limb.addColorStop(0.8, "rgba(140,20,0,0.12)"); limb.addColorStop(1, "rgba(110,8,0,0.45)");
+    x.fillStyle = limb; x.beginPath(); x.arc(cx, cy, S / 2, 0, 6.2832); x.fill();
+    return c;
+  }
+  function sn3MakeCorona(size, rays, lenMul, bright) {
+    var c = sn3Canvas(size, size), x = c.getContext("2d"), cx = size / 2, cy = size / 2;
+    var g = x.createRadialGradient(cx, cy, 0, cx, cy, size / 2);
+    g.addColorStop(0, "rgba(255,180,80," + (0.22 * bright) + ")"); g.addColorStop(0.4, "rgba(255,120,40," + (0.1 * bright) + ")"); g.addColorStop(1, "rgba(0,0,0,0)");
+    x.fillStyle = g; x.fillRect(0, 0, size, size);
+    x.globalCompositeOperation = "lighter";
+    var i, a, len, w0;
+    for (i = 0; i < rays; i++) {
+      a = (i / rays) * 6.2832 + (Math.random() - 0.5) * 0.14;
+      len = size * 0.5 * (0.5 + Math.random() * 0.55) * lenMul;
+      w0 = 3 + Math.random() * 9;
+      x.save(); x.translate(cx, cy); x.rotate(a);
+      var lg = x.createLinearGradient(size * 0.13, 0, len, 0);
+      lg.addColorStop(0, "rgba(255,210,120," + (0.34 * bright) + ")");
+      lg.addColorStop(0.55, "rgba(255,140,50," + (0.16 * bright) + ")");
+      lg.addColorStop(1, "rgba(255,80,30,0)");
+      x.fillStyle = lg;
+      x.beginPath(); x.moveTo(size * 0.13, -w0); x.lineTo(len, 0); x.lineTo(size * 0.13, w0); x.closePath(); x.fill();
+      x.restore();
+    }
+    for (i = 0; i < 42; i++) {
+      a = Math.random() * 6.2832; len = size * 0.5 * (0.34 + Math.random() * 0.3) * lenMul;
+      x.save(); x.translate(cx, cy); x.rotate(a);
+      var lg2 = x.createLinearGradient(size * 0.14, 0, len, 0);
+      lg2.addColorStop(0, "rgba(255,240,200," + (0.4 * bright) + ")"); lg2.addColorStop(1, "rgba(255,160,60,0)");
+      x.fillStyle = lg2;
+      x.beginPath(); x.moveTo(size * 0.14, -1.6); x.lineTo(len, 0); x.lineTo(size * 0.14, 1.6); x.closePath(); x.fill();
+      x.restore();
+    }
+    return c;
+  }
+  function sn3MakeProm(tint) {
+    var W = 256, H = 176, c = sn3Canvas(W, H), x = c.getContext("2d");
+    x.globalCompositeOperation = "lighter";
+    var blobs = [[128, 150, 86], [84, 128, 54], [172, 126, 58], [108, 92, 44], [150, 84, 40], [128, 52, 30], [96, 66, 26], [164, 60, 24]];
+    for (var i = 0; i < blobs.length; i++) {
+      var b = blobs[i];
+      var g = x.createRadialGradient(b[0], b[1], 0, b[0], b[1], b[2]);
+      g.addColorStop(0, "rgba(255,225,170,0.5)"); g.addColorStop(0.5, "rgba(255,140,50,0.28)"); g.addColorStop(1, "rgba(255,70,20,0)");
+      x.fillStyle = g; x.beginPath(); x.arc(b[0], b[1], b[2], 0, 6.2832); x.fill();
+    }
+    x.globalCompositeOperation = "source-atop";
+    x.globalAlpha = 0.38; x.fillStyle = tint; x.fillRect(0, 0, W, H);
+    x.globalAlpha = 1; x.globalCompositeOperation = "source-over";
+    return c;
+  }
+  function sn3MakeNebula() {
+    var S = 512, c = sn3Canvas(S, S), x = c.getContext("2d");
+    /* 3.0 senior-fix (finding 5): three large anchored clouds reproduce the
+       color geography of the retired base-backdrop gradients (blue upper
+       left, magenta lower right, teal center) inside the baked tile, so
+       retiring the per-frame gradients did not dull the backdrop. */
+    var anchors = [[128, 102, 230, "rgba(70,80,180,", 0.36], [410, 369, 205, "rgba(180,40,110,", 0.25], [282, 246, 143, "rgba(40,120,180,", 0.2]];
+    for (var ai = 0; ai < anchors.length; ai++) {
+      var an2 = anchors[ai];
+      var ag = x.createRadialGradient(an2[0], an2[1], 0, an2[0], an2[1], an2[2]);
+      ag.addColorStop(0, an2[3] + an2[4] + ")"); ag.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = ag; x.beginPath(); x.arc(an2[0], an2[1], an2[2], 0, 6.2832); x.fill();
+    }
+    var cols = ["rgba(70,80,180,", "rgba(150,40,120,", "rgba(30,110,170,", "rgba(90,40,160,"];
+    for (var i = 0; i < 34; i++) {
+      var px = Math.random() * S, py = Math.random() * S, r = 40 + Math.random() * 130;
+      var g = x.createRadialGradient(px, py, 0, px, py, r);
+      var col = cols[(Math.random() * cols.length) | 0];
+      g.addColorStop(0, col + (0.09 + Math.random() * 0.12) + ")"); g.addColorStop(1, "rgba(0,0,0,0)");
+      x.fillStyle = g; x.beginPath(); x.arc(px, py, r, 0, 6.2832); x.fill();
+    }
+    x.fillStyle = "#cfe4ff";
+    for (var j = 0; j < 260; j++) { x.globalAlpha = 0.1 + Math.random() * 0.4; x.fillRect(Math.random() * S, Math.random() * S, 1.3, 1.3); }
+    x.globalAlpha = 1;
+    return c;
+  }
+  function sn3EnsureArt() {
+    if (sn3Surf) return;
+    sn3Surf = sn3MakeSurface();
+    sn3CorA = sn3MakeCorona(768, 64, 1.0, 1.0);
+    sn3CorB = sn3MakeCorona(768, 40, 0.72, 0.8);
+    sn3Prom[0] = sn3MakeProm("#ffb347"); sn3Prom[1] = sn3MakeProm("#ff6a3d"); sn3Prom[2] = sn3MakeProm("#ff3b2f");
+    sn3Neb = sn3MakeNebula();
+  }
+  /* 3.0 senior-fix (repair): the four overrides below must be ASSIGNMENTS,
+     not function declarations. In this single-IIFE scope a second
+     `function burst(...)` declaration hoists over the 2.0 one, so the
+     capture above grabbed the override itself and every override recursed
+     into itself until the frame's try/catch swallowed a RangeError —
+     silently killing the base burst/drawFx/drawShip/sfx, the post-drawShip
+     half of drawWorld (second ship, particles, fx, HUD) in shipped 3.0.
+     Capturing first and then assigning the override into the same binding
+     restores the intended chain: callers get the override, the override
+     calls the real 2.0 function. (drawBackdrop/drawTitle are unaffected —
+     they call the V-suffixed helpers directly, never a captured name.) */
+  var sn3BurstPrev = burst, sn3DrawFxPrev = drawFx, sn3DrawShipPrev = drawShip, sn3SfxPrev = sfx;
+  function sn3SpawnSmoke(x, y, n) {
+    for (var i = 0; i < n; i++) {
+      for (var j = 0; j < sn3Smoke.length; j++) {
+        var p = sn3Smoke[j];
+        if (p.on) continue;
+        p.on = true; p.x = x + (Math.random() * 14 - 7); p.y = y + (Math.random() * 14 - 7);
+        p.vx = Math.random() * 22 - 11; p.vy = -12 - Math.random() * 22;
+        p.max = 0.7 + Math.random() * 0.7; p.life = p.max; p.r = 6 + Math.random() * 8;
+        break;
+      }
+    }
+  }
+  burst = function (x, y, color, n) {
+    sn3BurstPrev(x, y, color, n);
+    /* 3.0 senior-fix (finding 3): feedback hierarchy — debris for every kill,
+       but the shockwave ring and smoke are gated to heavy events (n >= 16:
+       wraith/citadel, boss, player events) so a grunt kill no longer gets
+       the full celebration. */
+    if (n >= 6) {
+      var cap = (quality === "low" || view.phone) ? 90 : 280;
+      var dn = Math.min(5, n >> 1);
+      for (var i = 0; i < dn; i++) {
+        if (particles.length >= cap) break;
+        var a = Math.random() * 6.2832, sp = 40 + Math.random() * 150;
+        particles.push({ x: x, y: y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 0.4 + Math.random() * 0.5, max: 0.9, r: 2.4 + Math.random() * 2.4, color: "#c9ced8" });
+      }
+    }
+    if (n < 16) return;
+    sn3SpawnSmoke(x, y, Math.min(4, 2 + (n >> 3)));
+    if (fx.length < 60) fx.push({ kind: "ring", x: x, y: y, t: 0, dur: 0.45, s: 90 + Math.min(170, n * 4) });
+  };
+  /* 3.0 senior-fix (finding 2): the second ship (A2 — wingman / rival /
+     human P2) is drawn with a direct spr() call in drawWorld and never
+     passes through drawShip, so the drawShip override's second-ship trail
+     branch was dead code. This spawner is called from A2's actual draw
+     block and wires the trails in with the intended colors: rival pink in
+     Versus, amber otherwise (matching A2's label colors). */
+  function sn3AllyTrail() {
+    if (!A2 || A2.down > 0 || G.screen !== "play" || sn3Dt <= 0) return;
+    A2._t3 = (A2._t3 || 0) + sn3Dt;
+    var col = (G.mode === "versus" || G.beyondAlly === "versus") ? "#ff8aa0" : "#ffd27a";
+    while (A2._t3 > 0.03) {
+      A2._t3 -= 0.03;
+      sn3SpawnTrail(A2.x + (Math.random() * 6 - 3), A2.y + 17, col);
+    }
+  }
+  function sn3SpawnTrail(x, y, col) {
+    for (var j = 0; j < sn3Trail.length; j++) {
+      var p = sn3Trail[j];
+      if (p.on) continue;
+      p.on = true; p.x = x; p.y = y; p.max = 0.34 + Math.random() * 0.14; p.life = p.max;
+      p.r = 3 + Math.random() * 3.4; p.c = col;
+      return;
+    }
+  }
+  drawShip = function (s) {
+    sn3DrawShipPrev(s);
+    if (G.screen !== "play" || sn3Dt <= 0) return;
+    s._t3 = (s._t3 || 0) + sn3Dt;
+    var rate = s.boosting ? 0.016 : 0.032;
+    while (s._t3 > rate) {
+      s._t3 -= rate;
+      sn3SpawnTrail(s.x + (Math.random() * 6 - 3), s.y + 17, s === P ? skinNow().accent : (G.mode === "versus" ? "#ff8aa0" : "#ffd27a"));
+    }
+  };
+  drawFx = function () {
+    var i, p, k;
+    if (sn3Dt > 0) {
+      for (i = 0; i < sn3Smoke.length; i++) {
+        p = sn3Smoke[i]; if (!p.on) continue;
+        p.life -= sn3Dt; if (p.life <= 0) { p.on = false; continue; }
+        p.x += p.vx * sn3Dt; p.y += p.vy * sn3Dt; p.vy -= 6 * sn3Dt;
+      }
+      for (i = 0; i < sn3Trail.length; i++) {
+        p = sn3Trail[i]; if (!p.on) continue;
+        p.life -= sn3Dt; if (p.life <= 0) p.on = false;
+      }
+    }
+    for (i = 0; i < sn3Smoke.length; i++) {
+      p = sn3Smoke[i]; if (!p.on) continue;
+      k = p.life / p.max;
+      ctx.globalAlpha = 0.17 * k; ctx.fillStyle = "#8d93a5";
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (1 + (1 - k) * 1.7), 0, 6.2832); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = "lighter";
+    for (i = 0; i < sn3Trail.length; i++) {
+      p = sn3Trail[i]; if (!p.on) continue;
+      k = p.life / p.max;
+      ctx.globalAlpha = 0.4 * k; ctx.fillStyle = p.c;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r * k + 0.6, 0, 6.2832); ctx.fill();
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = "source-over";
+    sn3DrawFxPrev();
+  };
+  var sn3ThumpAt = 0;
+  sfx = function (kind) {
+    sn3SfxPrev(kind);
+    if (kind !== "boom" && kind !== "boss" && kind !== "nova") return;
+    /* 3.0 senior-fix (finding 4): throttle the ADDED sub-thump layer only
+       (~100 ms, same precedent as the 70 ms shoot throttle in the base sfx);
+       the original sounds above are untouched. */
+    var sn3Now = Date.now();
+    if (sn3Now - sn3ThumpAt < 100) return;
+    sn3ThumpAt = sn3Now;
+    if (kind === "boom") { tone(150, 0.32, "sine", 0.13, 0.24); noiseBurst(0.2, 0.09, 300); }
+    else if (kind === "boss") { tone(118, 0.46, "sine", 0.15, 0.2); }
+    else if (kind === "nova") { tone(92, 0.4, "sine", 0.09, 0.3); }
+  };
+  function drawBackdrop() {
+    sn3EnsureArt();
+    sn3Dt = clamp(G.t - sn3LastT, 0, 0.05); sn3LastT = G.t;
+    drawBackdropV();
+    var w = view.cssW, h = view.cssH;
+    var pr = starProgress();
+    var prc = Math.min(1.3, pr);
+    var R = Math.min(w, h) * (0.1 + 0.3 * prc);
+    var cx = w / 2 + Math.sin(G.t * 0.05) * 10, cy = h * 0.3;
+    var pulse = 1 + Math.sin(G.t * (1.2 + pr * 2)) * 0.04 * (0.5 + pr);
+    var stage = pr > 1 ? 2 : pr > 0.66 ? 1 : 0;
+    var hot = ["#ffb347", "#ff6a3d", "#ff3b2f"][stage];
+    var low = quality === "low" || view.phone;
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.6;
+    var nox = Math.sin(G.t * 0.021) * w * 0.03, noy = Math.cos(G.t * 0.017) * h * 0.02;
+    ctx.drawImage(sn3Neb, -w * 0.06 + nox, -h * 0.04 + noy, w * 1.12, h * 1.08);
+    ctx.globalAlpha = 1;
+    var corMax = Math.sqrt(w * w + h * h);
+    var corA = Math.min(R * 4.5 * pulse, corMax * 1.05), corB = Math.min(R * 3.7 * pulse, corMax * 0.88);
+    ctx.globalAlpha = 0.55 + 0.25 * Math.min(1, pr);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(G.t * 0.02);
+    ctx.drawImage(sn3CorA, -corA / 2, -corA / 2, corA, corA); ctx.restore();
+    if (!low) {
+      ctx.globalAlpha = 0.4 + 0.2 * Math.min(1, pr);
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(-G.t * 0.013);
+      ctx.drawImage(sn3CorB, -corB / 2, -corB / 2, corB, corB); ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    if (!low) {
+      for (var ri = 0; ri < 2; ri++) {
+        var fr2 = (G.t * 0.1 + ri * 0.5) % 1;
+        ctx.globalAlpha = (1 - fr2) * 0.1; ctx.strokeStyle = hot; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(cx, cy, R * pulse * (1.04 + fr2 * 0.6), 0, 6.2832); ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+    var cyc = Math.max(2.6, 6.5 - pr * 2.6), fdur = 1.7;
+    for (var fi = 0; fi < sn3FlareSlots.length; fi++) {
+      var sl = sn3FlareSlots[fi];
+      var ph = (G.t + sl.off) % cyc;
+      if (ph > fdur) continue;
+      var kk = ph / fdur, env = Math.sin(Math.PI * kk);
+      var ang = sl.ang + G.t * 0.02;
+      var fx2 = cx + Math.cos(ang) * R * pulse * 0.94, fy2 = cy + Math.sin(ang) * R * pulse * 0.94;
+      var fs = R * (1.15 + sl.seed2 * 0.7) * (0.5 + 0.6 * env);
+      ctx.globalAlpha = 0.8 * env;
+      ctx.save(); ctx.translate(fx2, fy2); ctx.rotate(ang + Math.PI / 2 + (sl.seed - 0.5) * 0.5);
+      ctx.drawImage(sn3Prom[stage], -fs / 2, -fs * 0.62, fs, fs * 0.69);
+      ctx.restore();
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, R * pulse, 0, 6.2832); ctx.clip();
+    ctx.translate(cx, cy); ctx.rotate(G.t * 0.008);
+    var ss = R * pulse * 2.06;
+    ctx.drawImage(sn3Surf, -ss / 2, -ss / 2, ss, ss);
+    ctx.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = "lighter";
+    ctx.globalAlpha = 0.1 + stage * 0.07; ctx.fillStyle = hot;
+    ctx.beginPath(); ctx.arc(cx, cy, R * pulse, 0, 6.2832); ctx.fill();
+    var hg = ctx.createRadialGradient(cx, cy, R * pulse * 0.82, cx, cy, R * pulse * 1.06);
+    hg.addColorStop(0, "rgba(0,0,0,0)"); hg.addColorStop(0.75, "rgba(255,190,100,0.2)"); hg.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.globalAlpha = 1; ctx.fillStyle = hg;
+    ctx.beginPath(); ctx.arc(cx, cy, R * pulse * 1.06, 0, 6.2832); ctx.fill();
+    ctx.restore();
+    var rate = (low ? 5 : 13) * (0.55 + pr * 0.8);
+    sn3EmberAcc += rate * sn3Dt;
+    var ei, ep;
+    while (sn3EmberAcc >= 1) {
+      sn3EmberAcc -= 1;
+      for (ei = 0; ei < sn3Embers.length; ei++) {
+        ep = sn3Embers[ei];
+        if (ep.on) continue;
+        var ea = Math.random() * 6.2832, er = R * pulse * (0.82 + Math.random() * 0.2);
+        ep.on = true; ep.x = cx + Math.cos(ea) * er; ep.y = cy + Math.sin(ea) * er;
+        ep.vx = Math.cos(ea) * (9 + Math.random() * 22); ep.vy = Math.sin(ea) * (9 + Math.random() * 22) + 7 + Math.random() * 13;
+        ep.max = 1.3 + Math.random() * 1.4; ep.life = ep.max; ep.r = 0.8 + Math.random() * 1.5;
+        ep.c = ["#ffd27a", "#ffb347", "#ff6a3d", "#fff3c4"][(Math.random() * 4) | 0];
+        break;
+      }
+    }
+    ctx.save(); ctx.globalCompositeOperation = "lighter";
+    for (ei = 0; ei < sn3Embers.length; ei++) {
+      ep = sn3Embers[ei];
+      if (!ep.on) continue;
+      ep.life -= sn3Dt;
+      if (ep.life <= 0) { ep.on = false; continue; }
+      ep.x += ep.vx * sn3Dt; ep.y += ep.vy * sn3Dt;
+      var ek = ep.life / ep.max;
+      ctx.globalAlpha = ek * (0.55 + 0.45 * Math.sin(G.t * 17 + ei * 2.3));
+      ctx.fillStyle = ep.c;
+      ctx.beginPath(); ctx.arc(ep.x, ep.y, ep.r * (0.5 + ek * 0.6), 0, 6.2832); ctx.fill();
+    }
+    ctx.restore(); ctx.globalAlpha = 1;
+    if (view.gutter > 60) {
+      var px3 = (G.screen === "play" ? (P.x - 240) / FW : 0);
+      for (var gi = 0; gi < gutterMets.length; gi++) {
+        var m3 = gutterMets[gi];
+        var gx3 = m3.left ? m3.fx * (view.gutter - 30) + 10 : w - view.gutter + 20 + m3.fx * (view.gutter - 30);
+        spr("met" + m3.k, gx3 - px3 * 30 * m3.s, m3.y, 26 + m3.s * 40, null, m3.r, 0.35 + m3.s * 0.25);
+      }
+    }
+  }
+  function drawTitle() {
+    drawTitleV();
+    font(11, 700); ctx.textAlign = "right"; ctx.fillStyle = "rgba(154,246,255,0.75)";
+    ctx.fillText("VERSION 3.0", view.cssW - 16, view.cssH - 14);
   }
 
   requestAnimationFrame(frame);
